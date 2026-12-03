@@ -379,6 +379,30 @@ func TestListCurrentDirWithForceListHidden(t *testing.T) {
 	mock.Wait()
 }
 
+func TestWalkSkipsMLSDCurrentAndParentDir(t *testing.T) {
+	mock, c := openConn(t, "127.0.0.1")
+
+	var paths []string
+	w := c.Walk("rfc3659-dir")
+	for i := 0; i < 5 && w.Next(); i++ {
+		paths = append(paths, w.Path())
+	}
+	assert.NoError(t, w.Err())
+	assert.Equal(t, []string{"rfc3659-dir/capmux.tar.z"}, paths)
+
+	// MLST keeps the name the server gave the current directory.
+	entry, err := c.GetEntry("/home/user")
+	if assert.NoError(t, err) {
+		assert.Equal(t, "/home/user", entry.Name)
+		assert.Equal(t, EntryTypeFolder, entry.Type)
+	}
+
+	err = c.Quit()
+	assert.NoError(t, err)
+
+	mock.Wait()
+}
+
 func TestTimeUnsupported(t *testing.T) {
 	mock, c := openConnExt(t, "127.0.0.1", "no-time")
 

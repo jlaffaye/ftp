@@ -146,6 +146,32 @@ func TestParseUnsupportedListLine(t *testing.T) {
 	}
 }
 
+// MLSD may name cdir and pdir by path; List reports them as "." and "..".
+func TestParseRFC3659CurrentAndParentDir(t *testing.T) {
+	tests := []struct {
+		line string
+		name string
+	}{
+		{"Type=cdir;Modify=19981107085215;Perm=el; tmp", "."},
+		{"Type=cdir;Modify=19981107085215;Perm=el; /tmp", "."},
+		{"Type=pdir;Modify=19990112030508;Perm=el; ..", ".."},
+		{"Type=cdir;Modify=20171007193955;UNIX.mode=0755; /", "."},
+		{"Type=pdir;Modify=20171007193955;UNIX.mode=0755; /", ".."},
+		{"TYPE=CDIR; /languages", "."},
+		{"type=Pdir; /", ".."},
+		{"Type=dir;Modify=19981107085215;Perm=el; tmp", "tmp"},
+		{"Type=file;Size=1; /", "/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.line, func(t *testing.T) {
+			entry, err := parseRFC3659ListLine(tt.line, now, time.UTC)
+			if assert.NoError(t, err) {
+				assert.Equal(t, tt.name, entry.Name)
+			}
+		})
+	}
+}
+
 func TestSettime(t *testing.T) {
 	tests := []struct {
 		line     string
