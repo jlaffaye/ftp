@@ -191,13 +191,21 @@ func (mock *ftpMock) listen() {
 
 			mock.dataConn.Wait()
 			mock.printfLine("150 Opening data connection for file list")
-			mock.dataConn.write([]byte("Type=file;Size=0;Modify=20201213202400; lo\r\n"))
+			if len(cmdParts) > 1 && strings.TrimSuffix(cmdParts[1], "/") == "rfc3659-dir" {
+				// cdir and pdir named by path, as RFC 3659 allows
+				mock.dataConn.write([]byte("Type=cdir;Perm=el; rfc3659-dir\r\nType=cdir;Perm=el; /rfc3659-dir\r\nType=pdir;Perm=el; /\r\nType=file;Size=25730; capmux.tar.z\r\n"))
+			} else {
+				mock.dataConn.write([]byte("Type=file;Size=0;Modify=20201213202400; lo\r\n"))
+			}
 			mock.printfLine("226 Transfer complete")
 			mock.closeDataConn()
 		case "MLST":
-			if cmdParts[1] == "multiline-dir" {
+			switch cmdParts[1] {
+			case "multiline-dir":
 				mock.printfLine("250-File data\r\n Type=dir;Size=0; multiline-dir\r\n Modify=20201213202400; multiline-dir\r\n250 End")
-			} else {
+			case "/home/user":
+				mock.printfLine("250-File data\r\n Type=cdir;Size=0; /home/user\r\n Modify=20201213202400; /home/user\r\n250 End")
+			default:
 				mock.printfLine("250-File data\r\n  Type=file;Size=42;Modify=20201213202400; magic-file\r\n \r\n250 End")
 			}
 		case "NLST":

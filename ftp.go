@@ -858,7 +858,7 @@ func (c *ServerConn) GetEntry(path string) (entry *Entry, err error) {
 		if l == "" {
 			continue
 		}
-		if e, err = parseNextRFC3659ListLine(l, c.options.location, e); err != nil {
+		if e, err = parseNextRFC3659ListLine(l, c.options.location, e, false); err != nil {
 			return nil, err
 		}
 	}

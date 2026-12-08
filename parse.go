@@ -28,12 +28,15 @@ var dirTimeFormats = []string{
 	"01-02-2006  15:04",
 }
 
+// MLSD may name the current and parent directories by path; LIST calls them "." and "..".
+var listDirNames = map[string]string{"cdir": ".", "pdir": ".."}
+
 // parseRFC3659ListLine parses the style of directory line defined in RFC 3659.
 func parseRFC3659ListLine(line string, _ time.Time, loc *time.Location) (*Entry, error) {
-	return parseNextRFC3659ListLine(line, loc, &Entry{})
+	return parseNextRFC3659ListLine(line, loc, &Entry{}, true)
 }
 
-func parseNextRFC3659ListLine(line string, loc *time.Location, e *Entry) (*Entry, error) {
+func parseNextRFC3659ListLine(line string, loc *time.Location, e *Entry, list bool) (*Entry, error) {
 	iSemicolon := strings.Index(line, ";")
 	iWhitespace := strings.Index(line, " ")
 
@@ -66,9 +69,12 @@ func parseNextRFC3659ListLine(line string, loc *time.Location, e *Entry) (*Entry
 				return nil, err
 			}
 		case "type":
-			switch strings.ToLower(value) {
+			switch t := strings.ToLower(value); t {
 			case "dir", "cdir", "pdir":
 				e.Type = EntryTypeFolder
+				if name, ok := listDirNames[t]; ok && list {
+					e.Name = name
+				}
 			case "file":
 				e.Type = EntryTypeFile
 			}
