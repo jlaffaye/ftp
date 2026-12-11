@@ -279,6 +279,24 @@ func (mock *ftpMock) listen() {
 			if (strings.Join(cmdParts[1:], " ")) == "UTF8 ON" {
 				mock.printfLine("200 OK, UTF-8 enabled")
 			}
+		case "SITE":
+			if len(cmdParts) != 4 || cmdParts[1] != "CHMOD" {
+				mock.printfLine("500 SITE CHMOD expects mode and path")
+				break
+			}
+			if cmdParts[2] != "0644" && cmdParts[2] != "0755" {
+				mock.printfLine("501 invalid mode %s", cmdParts[2])
+				break
+			}
+			if cmdParts[3] == "unsupported" {
+				mock.printfLine("502 SITE CHMOD not implemented")
+				break
+			}
+			if cmdParts[3] == "multiline-dir" {
+				mock.printfLine("250 SITE CHMOD command successful")
+				break
+			}
+			mock.printfLine("200 SITE CHMOD command successful")
 		case "REIN":
 			mock.printfLine("220 Logged out")
 		case "QUIT":

@@ -27,6 +27,19 @@ func TestConnEPSV(t *testing.T) {
 	testConn(t, false)
 }
 
+func TestChmod(t *testing.T) {
+	mock, c := openConn(t, "127.0.0.1")
+
+	// The mock accepts both 200 and 250 replies for SITE CHMOD.
+	assert.NoError(t, c.Chmod("magic-file", 0o644))
+	assert.NoError(t, c.Chmod("multiline-dir", 0o755))
+
+	err := c.Chmod("unsupported", 0o644)
+	assert.ErrorContains(t, err, "not supported")
+
+	closeConn(t, mock, c, []string{"SITE", "SITE", "SITE"})
+}
+
 func testConn(t *testing.T, disableEPSV bool) {
 	assert := assert.New(t)
 	mock, c := openConn(t, "127.0.0.1", DialWithTimeout(5*time.Second), DialWithDisabledEPSV(disableEPSV))

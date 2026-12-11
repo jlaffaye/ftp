@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/textproto"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -955,6 +956,28 @@ func (c *ServerConn) SetTime(path string, t time.Time) (err error) {
 // can use SetTime to set file time.
 func (c *ServerConn) IsSetTimeSupported() bool {
 	return c.mfmtSupported || c.mdtmCanWrite
+}
+
+// Chmod changes the permissions of the file or directory at path using the
+// SITE CHMOD command. Only the permission bits of mode are sent.
+//
+// SITE CHMOD is a de facto extension implemented by most POSIX FTP servers,
+// but it is not part of RFC 959 and some servers disable it. In that case
+// Chmod returns an error explaining that the command is not supported.
+func (c *ServerConn) Chmod(path string, mode os.FileMode) error {
+	code, message, err := c.cmd(-1, "SITE CHMOD %04o %s", mode.Perm(), path)
+	if err != nil {
+		return err
+	}
+
+	switch code {
+	case StatusCommandOK, StatusRequestedFileActionOK:
+		return nil
+	case StatusCommandNotImplemented, StatusBadCommand, StatusNotImplemented, StatusNotImplementedParameter:
+		return fmt.Errorf("SITE CHMOD is not supported by the server: %d %s", code, message)
+	default:
+		return fmt.Errorf("SITE CHMOD failed: %d %s", code, message)
+	}
 }
 
 // Retr issues a RETR FTP command to fetch the specified file from the remote
