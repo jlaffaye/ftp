@@ -198,6 +198,47 @@ func TestConnect(t *testing.T) {
 	mock.Wait()
 }
 
+// TestUTF8FeatureInOpts checks that UTF-8 is negotiated when the server only
+// advertises it as an option of the OPTS FEAT line (e.g. Serv-U).
+func TestUTF8FeatureInOpts(t *testing.T) {
+	testCases := []struct {
+		feat     string
+		sendOpts bool
+	}{
+		{"UTF8", true},
+		{"OPTS MODE;MLST;UTF8", true},
+		{"OPTS MODE; utf8 ;MLST", true},
+		{"OPTS MODE;MLST", false},
+		{"OPTS UTF8ON", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.feat, func(t *testing.T) {
+			mock, err := newFtpMockFeat(t, "127.0.0.1", "no-time", tc.feat)
+			require.NoError(t, err)
+			defer mock.Close()
+
+			c, err := Dial(mock.Addr())
+			require.NoError(t, err)
+			require.NoError(t, c.Login("anonymous", "anonymous"))
+
+			_, utf8 := c.features["UTF8"]
+			assert.Equal(t, tc.sendOpts, utf8, "UTF8 feature")
+
+			require.NoError(t, c.Quit())
+			mock.Wait()
+
+			expected := []string{"USER", "PASS", "FEAT", "TYPE"}
+			if tc.sendOpts {
+				// The mock only answers "OPTS UTF8 ON".
+				expected = append(expected, "OPTS")
+			}
+			expected = append(expected, "QUIT")
+			assert.Equal(t, expected, mock.commands, "unexpected sequence of commands")
+		})
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping test in short mode.")

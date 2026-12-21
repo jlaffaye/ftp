@@ -28,6 +28,7 @@ type ftpMock struct {
 	fileCont    *bytes.Buffer
 	dataConn    *mockDataConn
 	bogusPasvIP bool
+	utf8Feat    string // FEAT line advertising UTF-8 support
 	sync.WaitGroup
 }
 
@@ -38,11 +39,18 @@ func newFtpMock(t *testing.T, address string) (*ftpMock, error) {
 }
 
 func newFtpMockExt(t *testing.T, address, modtime string) (*ftpMock, error) {
+	return newFtpMockFeat(t, address, modtime, "UTF8")
+}
+
+// newFtpMockFeat is like newFtpMockExt, but advertises UTF-8 support with the
+// given FEAT line instead of a standalone UTF8 line.
+func newFtpMockFeat(t *testing.T, address, modtime, utf8Feat string) (*ftpMock, error) {
 	var err error
 	mock := &ftpMock{
-		t:       t,
-		address: address,
-		modtime: modtime,
+		t:        t,
+		address:  address,
+		modtime:  modtime,
+		utf8Feat: utf8Feat,
 	}
 
 	l, err := net.Listen("tcp", address+":0")
@@ -90,7 +98,7 @@ func (mock *ftpMock) listen() {
 		// At least one command must have a multiline response
 		switch cmdParts[0] {
 		case "FEAT":
-			features := "211-Features:\r\n FEAT\r\n PASV\r\n EPSV\r\n UTF8\r\n SIZE\r\n MLST\r\n"
+			features := "211-Features:\r\n FEAT\r\n PASV\r\n EPSV\r\n " + mock.utf8Feat + "\r\n SIZE\r\n MLST\r\n"
 			switch mock.modtime {
 			case "std-time":
 				features += " MDTM\r\n MFMT\r\n"
