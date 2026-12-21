@@ -483,7 +483,7 @@ func (c *ServerConn) feat() error {
 		}
 
 		c.features[command] = commandDesc
-		
+
 		if command == "OPTS" && len(featureElements) == 2 {
 			for _, opt := range strings.Split(featureElements[1], ";") {
 				opt = strings.TrimSpace(opt)
