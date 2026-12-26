@@ -34,10 +34,10 @@ type ftpMock struct {
 // newFtpMock returns a mock implementation of a FTP server
 // For simplication, a mock instance only accepts a signle connection and terminates afer
 func newFtpMock(t *testing.T, address string) (*ftpMock, error) {
-	return newFtpMockExt(t, address, "no-time")
+	return newFtpMockExt(t, address, "no-time", `"/incoming"`)
 }
 
-func newFtpMockExt(t *testing.T, address, modtime string) (*ftpMock, error) {
+func newFtpMockExt(t *testing.T, address, modtime, pwd string) (*ftpMock, error) {
 	var err error
 	mock := &ftpMock{
 		t:       t,
@@ -56,12 +56,12 @@ func newFtpMockExt(t *testing.T, address, modtime string) (*ftpMock, error) {
 	}
 	mock.listener = tcpListener
 
-	go mock.listen()
+	go mock.listen(pwd)
 
 	return mock, nil
 }
 
-func (mock *ftpMock) listen() {
+func (mock *ftpMock) listen(pwd string) {
 	// Listen for an incoming connection.
 	conn, err := mock.listener.Accept()
 	if err != nil {
@@ -126,7 +126,7 @@ func (mock *ftpMock) listen() {
 				mock.printfLine("250 Directory successfully removed.")
 			}
 		case "PWD":
-			mock.printfLine("257 \"/incoming\"")
+			mock.printfLine("257 %s", pwd)
 		case "CDUP":
 			mock.printfLine("250 CDUP command successful")
 		case "SIZE":
@@ -409,7 +409,7 @@ func openConn(t *testing.T, addr string, options ...DialOption) (*ftpMock, *Serv
 }
 
 func openConnExt(t *testing.T, addr, modtime string, options ...DialOption) (*ftpMock, *ServerConn) {
-	mock, err := newFtpMockExt(t, addr, modtime)
+	mock, err := newFtpMockExt(t, addr, modtime, `"/incoming"`)
 	require.NoError(t, err)
 	defer mock.Close()
 
@@ -446,4 +446,38 @@ func TestConn4(t *testing.T) {
 func TestConn6(t *testing.T) {
 	mock, c := openConn(t, "[::1]")
 	closeConn(t, mock, c, nil)
+}
+
+func TestCurrentDir(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply, want string
+		wantErr           bool
+	}{
+		{"plain", `"/incoming"`, "/incoming", false},
+		{"embedded quote", `"/a""b" is the current directory`, `/a"b`, false},
+		{"quoted comment", `"/a" is "current"`, "/a", false},
+		{"final quote", `"/a"""`, `/a"`, false},
+		{"unquoted", "/a", "", true},
+		{"unterminated", `"/a`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mock, err := newFtpMockExt(t, "127.0.0.1", "no-time", tc.reply)
+			require.NoError(t, err)
+			defer mock.Close()
+			c, err := Dial(mock.Addr())
+			require.NoError(t, err)
+			defer func() {
+				assert.NoError(t, c.Quit())
+				mock.Wait()
+			}()
+
+			dir, err := c.CurrentDir()
+			if tc.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.want, dir)
+		})
+	}
 }

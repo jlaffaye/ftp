@@ -894,14 +894,19 @@ func (c *ServerConn) CurrentDir() (string, error) {
 		return "", err
 	}
 
-	start := strings.Index(msg, "\"")
-	end := strings.LastIndex(msg, "\"")
-
-	if start == -1 || end == -1 {
-		return "", errors.New("unsuported PWD response format")
+	_, path, _ := strings.Cut(msg, `"`)
+	for i := 0; i < len(path); i++ {
+		if path[i] != '"' {
+			continue
+		}
+		// RFC 959 Appendix II doubles quotes inside the directory name.
+		if i+1 < len(path) && path[i+1] == '"' {
+			i++
+			continue
+		}
+		return strings.ReplaceAll(path[:i], `""`, `"`), nil
 	}
-
-	return msg[start+1 : end], nil
+	return "", errors.New("unsuported PWD response format")
 }
 
 // FileSize issues a SIZE FTP command, which Returns the size of the file
