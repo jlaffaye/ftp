@@ -22,6 +22,7 @@ func TestEmptyTLSAppend(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, value    string
 		store, failHandshake bool
+		clearData            bool
 	}{
 		{name: "implicit-empty", mode: "implicit"},
 		{name: "explicit-empty", mode: "explicit"},
@@ -31,6 +32,8 @@ func TestEmptyTLSAppend(t *testing.T) {
 		{name: "implicit-stor-control", mode: "implicit", store: true},
 		{name: "explicit-stor-control", mode: "explicit", store: true},
 		{name: "implicit-handshake-error", mode: "implicit", failHandshake: true},
+		{name: "implicit-clear-content", mode: "implicit", value: "content", clearData: true},
+		{name: "explicit-clear-content", mode: "explicit", value: "content", clearData: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			certServer := httptest.NewTLSServer(http.NotFoundHandler())
@@ -100,6 +103,13 @@ func TestEmptyTLSAppend(t *testing.T) {
 							return
 						}
 					case "TYPE", "PBSZ", "PROT", "NOOP":
+						want := "PROT P"
+						if tc.clearData {
+							want = "PROT C"
+						}
+						if command == "PROT" && line != want {
+							t.Errorf("got %q, want %q", line, want)
+						}
 						if !writeLine("200 OK") {
 							return
 						}
@@ -129,7 +139,7 @@ func TestEmptyTLSAppend(t *testing.T) {
 							return
 						}
 						result := appendTLSResult{}
-						if tc.mode != "" {
+						if tc.mode != "" && !tc.clearData {
 							conf := serverTLS.Clone()
 							if tc.failHandshake {
 								conf.Certificates = nil
@@ -167,6 +177,7 @@ func TestEmptyTLSAppend(t *testing.T) {
 				}
 			}()
 			opts := []DialOption{DialWithTimeout(5 * time.Second), DialWithShutTimeout(5 * time.Second)}
+			opts = append(opts, DialWithTLSClearData(tc.clearData))
 			if tc.mode == "implicit" {
 				opts = append(opts, DialWithTLS(clientTLS))
 			}

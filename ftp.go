@@ -103,6 +103,7 @@ type dialOptions struct {
 	dialer          net.Dialer
 	tlsConfig       *tls.Config
 	explicitTLS     bool
+	tlsClearData    bool
 	disableEPSV     bool
 	trustPasvIP     bool
 	disableUTF8     bool
@@ -337,6 +338,21 @@ func DialWithExplicitTLS(tlsConfig *tls.Config) DialOption {
 	}}
 }
 
+// DialWithTLSClearData returns a DialOption that configures the ServerConn to
+// leave data connections unencrypted (PROT C) while the control connection
+// still uses TLS.
+//
+// File contents and directory listings are sent in the clear. It has no effect
+// unless used with DialWithTLS or DialWithExplicitTLS.
+//
+// If used together with the DialWithDialFunc option, the function must return
+// unencrypted connections for data connections.
+func DialWithTLSClearData(enabled bool) DialOption {
+	return DialOption{func(do *dialOptions) {
+		do.tlsClearData = enabled
+	}}
+}
+
 // DialWithDebugOutput returns a DialOption that configures the ServerConn to write to the Writer
 // everything it reads from the server
 func DialWithDebugOutput(w io.Writer) DialOption {
@@ -432,12 +448,18 @@ func (c *ServerConn) Login(user, password string) error {
 		err = c.setUTF8()
 	}
 
-	// If using implicit TLS, make data connections also use TLS
+	// If using TLS, make data connections also use TLS unless clear data was requested
 	if c.options.tlsConfig != nil {
 		if _, _, err = c.cmd(StatusCommandOK, "PBSZ 0"); err != nil {
 			return err
 		}
-		if _, _, err = c.cmd(StatusCommandOK, "PROT P"); err != nil {
+
+		prot := "P"
+		if c.options.tlsClearData {
+			prot = "C"
+		}
+
+		if _, _, err = c.cmd(StatusCommandOK, "PROT %s", prot); err != nil {
 			return err
 		}
 	}
@@ -637,7 +659,7 @@ func (c *ServerConn) openDataConn() (_ net.Conn, err error) {
 		return c.options.dialFunc("tcp", addr)
 	}
 
-	if c.options.tlsConfig != nil {
+	if c.options.tlsConfig != nil && !c.options.tlsClearData {
 		// We don't use tls.DialWithDialer here (which does Dial, create
 		// the Client and then do the Handshake) because it seems to
 		// hang with some FTP servers, namely proftpd and pureftpd.
