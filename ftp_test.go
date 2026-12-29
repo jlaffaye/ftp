@@ -61,3 +61,39 @@ func TestNoCommandInjection(t *testing.T) {
 		assert.Equal(t, ErrInvalidCommand, err)
 	}
 }
+
+func TestEPSV_Parse_OutOfRangePort_ShouldError(t *testing.T) {
+	for _, line := range []string{
+		"Entering Extended Passive Mode (|||0|)",
+		"Entering Extended Passive Mode (|||-1|)",
+		"Entering Extended Passive Mode (|||65536|)",
+	} {
+		if port, err := parseEPSV(line); err == nil {
+			t.Errorf("parseEPSV(%q) = %d, want error", line, port)
+		}
+	}
+}
+
+func TestPASV_Parse(t *testing.T) {
+	host, port, err := parsePASV("Entering Passive Mode (127,0,0,1,4,1).")
+	assert.NoError(t, err)
+	assert.Equal(t, "127.0.0.1", host)
+	assert.Equal(t, 1025, port)
+}
+
+func TestPASV_Parse_Malformed_ShouldError(t *testing.T) {
+	for _, line := range []string{
+		// Closing parenthesis before the opening one used to panic
+		// with a slice bounds error.
+		"Entering Passive Mode ) (127,0,0,1,4,1",
+		"Entering Passive Mode (127,0,0,1,4).",
+		"Entering Passive Mode (127,0,0,256,4,1).",
+		"Entering Passive Mode (127,0,0,1,256,1).",
+		"Entering Passive Mode (127,0,0,1,-1,1).",
+		"Entering Passive Mode (a,b,c,d,e,f).",
+	} {
+		if _, _, err := parsePASV(line); err == nil {
+			t.Errorf("parsePASV(%q): expected error, got nil", line)
+		}
+	}
+}
