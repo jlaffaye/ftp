@@ -535,7 +535,41 @@ func parseEPSV(line string) (int, error) {
 		return 0, errors.New("invalid EPSV response format")
 	}
 
-	return strconv.Atoi(line[start+3 : end])
+	port, err := strconv.Atoi(line[start+3 : end])
+	if err != nil {
+		return 0, err
+	}
+	if port < 1 || port > 65535 {
+		return 0, errors.New("invalid EPSV response format: port out of range")
+	}
+	return port, nil
+}
+
+// parsePASV parses the host and port from a PASV response line, in the
+// format "227 Entering Passive Mode (h1,h2,h3,h4,p1,p2)".
+func parsePASV(line string) (host string, port int, err error) {
+	start := strings.Index(line, "(")
+	end := strings.LastIndex(line, ")")
+	if start == -1 || end <= start {
+		return "", 0, errors.New("invalid PASV response format")
+	}
+
+	parts := strings.Split(line[start+1:end], ",")
+	if len(parts) < 6 {
+		return "", 0, errors.New("invalid PASV response format")
+	}
+
+	var fields [6]int
+	for i := range fields {
+		fields[i], err = strconv.Atoi(strings.TrimSpace(parts[i]))
+		if err != nil || fields[i] < 0 || fields[i] > 255 {
+			return "", 0, errors.New("invalid PASV response format")
+		}
+	}
+
+	host = fmt.Sprintf("%d.%d.%d.%d", fields[0], fields[1], fields[2], fields[3])
+	port = fields[4]*256 + fields[5]
+	return host, port, nil
 }
 
 // pasv issues a "PASV" command to get a port number for a data connection.
@@ -545,36 +579,10 @@ func (c *ServerConn) pasv() (host string, port int, err error) {
 		return "", 0, err
 	}
 
-	// PASV response format : 227 Entering Passive Mode (h1,h2,h3,h4,p1,p2).
-	start := strings.Index(line, "(")
-	end := strings.LastIndex(line, ")")
-	if start == -1 || end == -1 {
-		return "", 0, errors.New("invalid PASV response format")
-	}
-
-	// We have to split the response string
-	pasvData := strings.Split(line[start+1:end], ",")
-
-	if len(pasvData) < 6 {
-		return "", 0, errors.New("invalid PASV response format")
-	}
-
-	// Let's compute the port number
-	portPart1, err := strconv.Atoi(pasvData[4])
+	host, port, err = parsePASV(line)
 	if err != nil {
 		return "", 0, err
 	}
-
-	portPart2, err := strconv.Atoi(pasvData[5])
-	if err != nil {
-		return "", 0, err
-	}
-
-	// Recompose port
-	port = portPart1*256 + portPart2
-
-	// Make the IP address to connect to
-	host = strings.Join(pasvData[0:4], ".")
 
 	if c.host != host {
 		if cmdIP := net.ParseIP(c.host); cmdIP != nil {
