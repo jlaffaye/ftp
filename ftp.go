@@ -301,8 +301,8 @@ func DialWithForceListHidden(enabled bool) DialOption {
 	}}
 }
 
-// DialWithLocation returns a DialOption that configures the ServerConn with specified time.Location
-// The location is used to parse the dates sent by the server which are in server's timezone
+// DialWithLocation sets the server time zone for local timestamps in LIST responses.
+// MLSD and MLST modification times are always in UTC (RFC 3659, section 2.3).
 func DialWithLocation(location *time.Location) DialOption {
 	return DialOption{func(do *dialOptions) {
 		do.location = location
@@ -858,7 +858,7 @@ func (c *ServerConn) GetEntry(path string) (entry *Entry, err error) {
 		if l == "" {
 			continue
 		}
-		if e, err = parseNextRFC3659ListLine(l, c.options.location, e); err != nil {
+		if e, err = parseNextRFC3659ListLine(l, e); err != nil {
 			return nil, err
 		}
 	}

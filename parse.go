@@ -29,11 +29,11 @@ var dirTimeFormats = []string{
 }
 
 // parseRFC3659ListLine parses the style of directory line defined in RFC 3659.
-func parseRFC3659ListLine(line string, _ time.Time, loc *time.Location) (*Entry, error) {
-	return parseNextRFC3659ListLine(line, loc, &Entry{})
+func parseRFC3659ListLine(line string, _ time.Time, _ *time.Location) (*Entry, error) {
+	return parseNextRFC3659ListLine(line, &Entry{})
 }
 
-func parseNextRFC3659ListLine(line string, loc *time.Location, e *Entry) (*Entry, error) {
+func parseNextRFC3659ListLine(line string, e *Entry) (*Entry, error) {
 	iSemicolon := strings.Index(line, ";")
 	iWhitespace := strings.Index(line, " ")
 
@@ -61,7 +61,7 @@ func parseNextRFC3659ListLine(line string, loc *time.Location, e *Entry) (*Entry
 		switch key {
 		case "modify":
 			var err error
-			e.Time, err = time.ParseInLocation("20060102150405", value, loc)
+			e.Time, err = time.ParseInLocation(timeFormat, value, time.UTC)
 			if err != nil {
 				return nil, err
 			}
