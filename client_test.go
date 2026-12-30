@@ -348,11 +348,36 @@ func TestMissingFolderDeleteDirRecur(t *testing.T) {
 	mock.Wait()
 }
 
-func TestListCurrentDir(t *testing.T) {
-	mock, c := openConnExt(t, "127.0.0.1", "no-time", DialWithDisabledMLSD(true))
+func TestDialWithLocationRFC3659(t *testing.T) {
+	loc := time.FixedZone("UTC+8", 8*60*60)
+	mock, c := openConnExt(t, "127.0.0.1", "std-time", DialWithLocation(loc))
+	defer func() {
+		assert.NoError(t, c.Quit())
+		mock.Wait()
+	}()
 
-	_, err := c.List("")
+	// The mock sends the same modification time for MDTM, MLSD and MLST.
+	want, err := c.GetTime("lo")
+	require.NoError(t, err)
+	entries, err := c.List("")
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, want, entries[0].Time)
+
+	entry, err := c.GetEntry("magic-file")
+	require.NoError(t, err)
+	assert.Equal(t, want, entry.Time)
+}
+
+func TestListCurrentDir(t *testing.T) {
+	loc := time.FixedZone("UTC+8", 8*60*60)
+	mock, c := openConnExt(t, "127.0.0.1", "no-time", DialWithDisabledMLSD(true), DialWithLocation(loc))
+
+	entries, err := c.List("")
 	assert.NoError(t, err)
+	if assert.Len(t, entries, 1) {
+		assert.Equal(t, loc, entries[0].Time.Location())
+	}
 	assert.Equal(t, "LIST", mock.lastFull, "LIST must not have a trailing whitespace")
 
 	_, err = c.NameList("")
